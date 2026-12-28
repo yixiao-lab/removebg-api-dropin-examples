@@ -1,0 +1,165 @@
+{
+  "name": "Ecommerce Batch White Background (Drop-in remove.bg API)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "product-cutout-batch",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-trigger-1",
+      "name": "Webhook Trigger (Product URLs)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "body.items",
+        "options": {}
+      },
+      "id": "split-out-2",
+      "name": "Split Product SKUs",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "loop-3",
+      "name": "Loop 1 SKU at a Time (Rate Safe)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://remove-bg.cc/v1/removebg",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.REMOVE_BG_CC_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ image_url: $json.image_url }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "cutout"
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "id": "http-removebg-4",
+      "name": "Remove Background (Drop-in /v1/removebg)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 300],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "operation": "multiStep",
+        "dataPropertyName": "cutout",
+        "operations": {
+          "operations": [
+            {
+              "operation": "resize",
+              "width": 1700,
+              "height": 1700,
+              "resizeOption": "maximumArea"
+            }
+          ]
+        },
+        "options": {
+          "fileName": "={{ $json.sku || 'product' }}-cutout.png",
+          "format": "png"
+        }
+      },
+      "id": "edit-image-5",
+      "name": "Normalize Export Size (1700px max)",
+      "type": "n8n-nodes-base.editImage",
+      "typeVersion": 1,
+      "position": [1140, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger (Product URLs)": {
+      "main": [
+        [
+          {
+            "node": "Split Product SKUs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Product SKUs": {
+      "main": [
+        [
+          {
+            "node": "Loop 1 SKU at a Time (Rate Safe)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop 1 SKU at a Time (Rate Safe)": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Remove Background (Drop-in /v1/removebg)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Background (Drop-in /v1/removebg)": {
+      "main": [
+        [
+          {
+            "node": "Normalize Export Size (1700px max)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Export Size (1700px max)": {
+      "main": [
+        [
+          {
+            "node": "Loop 1 SKU at a Time (Rate Safe)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
